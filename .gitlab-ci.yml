@@ -47,7 +47,9 @@ variables:
   DD_CLIENT_TOKEN: pub41d61d632aa1427ea2f49485f8aa05e7
 
 .node:
-  image: harbor.r35.dev/hub/library/node:22-bookworm-slim
+  # Pinned to an exact release: Astro 7 needs Node 22.23.4 or newer, and a
+  # floating 22 tag can come back stale from the Harbor cache.
+  image: harbor.r35.dev/hub/library/node:22.24.0-bookworm-slim
   before_script:
     - npm ci --no-audit --no-fund
 

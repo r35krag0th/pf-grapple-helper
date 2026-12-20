@@ -1,15 +1,141 @@
-stages:
-  - deploy
+# Pipeline for the PF1e Grapple Helper.
+#
+#   merge request   test (JUnit to GitLab and Datadog), build, vulnerability-gate
+#   default branch  the same, then datadog-security (SAST + SBOM upload) and
+#                   deploy to Cloudflare Pages with wrangler
+#
+# The deploy job needs test, build and vulnerability-gate, so a failing test
+# or a high or critical CVE with a fix available stops the deploy. Protect the
+# default branch and turn on "Pipelines must succeed" so the same jobs gate
+# merges.
+#
+# CI/CD variables (Settings > CI/CD > Variables):
+#   CLOUDFLARE_API_TOKEN   protected, masked. Account > Cloudflare Pages: Edit.
+#   CLOUDFLARE_ACCOUNT_ID  protected.
+#   DD_API_KEY             masked. Leave it unprotected if MR pipelines should
+#                          upload test results too; protected limits uploads
+#                          to the default branch.
+#   DD_APP_KEY             protected, masked. Needs code_analysis_read
+#                          (datadog-security only).
+
+include:
+  # SAST and a CycloneDX SBOM (Trivy), both uploaded to Datadog. It runs on
+  # default-branch pushes only, because Datadog Code Security rejects MR
+  # events, and it is advisory. The blocking check is vulnerability-gate.
+  - component: $CI_SERVER_FQDN/home-lab/shared/ci-components/datadog-security@1.33.1
+    inputs:
+      stage: scan
+      dd_service: pf-grapple-helper
+
+stages: [test, scan, deploy]
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+variables:
+  DD_SITE: datadoghq.com
+  DD_SERVICE: pf-grapple-helper
+  DD_ENV: ci
+  PAGES_PROJECT: pf-grapple-helper
+  # Datadog RUM browser values, read by astro.config.mjs at build time. They
+  # are public client values and match wrangler.toml.
+  DD_APP_ID: a9f0dd73-34a2-4a60-8840-08f7a85cf9e6
+  DD_CLIENT_TOKEN: pub41d61d632aa1427ea2f49485f8aa05e7
+
+.node:
+  image: harbor.r35.dev/hub/library/node:22-bookworm-slim
+  before_script:
+    - npm ci --no-audit --no-fund
+
+test:
+  extends: .node
+  stage: test
+  script:
+    - |
+      set +e
+      npm run test:ci
+      test_status=$?
+      set -e
+      if [ -z "${DD_API_KEY:-}" ]; then
+        if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then
+          echo "DD_API_KEY is not set, so test results can't go to Datadog." >&2
+          exit 1
+        fi
+        echo "DD_API_KEY isn't available to this pipeline; skipping the Datadog test upload."
+      else
+        # git is needed for the git metadata datadog-ci sends with the results.
+        apt-get update -qq && apt-get install -y -qq --no-install-recommends git ca-certificates
+        npm install -g @datadog/datadog-ci@5 --silent
+        datadog-ci junit upload --service "$DD_SERVICE" reports/junit.xml
+      fi
+      exit $test_status
+  artifacts:
+    when: always
+    paths:
+      - reports/junit.xml
+    reports:
+      junit: reports/junit.xml
+    expire_in: 1 week
+
+build:
+  extends: .node
+  stage: test
+  script:
+    - npm run build
+  artifacts:
+    paths:
+      - dist/
+    expire_in: 1 week
+
+# Blocks on high and critical CVEs in production dependencies that have a
+# fixed version. Dev-only packages (wrangler, vitest) aren't scanned by
+# default. To accept a specific risk, add its ID to .trivyignore with a
+# comment saying why.
+vulnerability-gate:
+  stage: scan
+  image:
+    name: harbor.r35.dev/hub/aquasec/trivy:0.74.0
+    entrypoint: [""]
+  needs: []
+  variables:
+    GIT_DEPTH: 1
+  script:
+    - >-
+      trivy fs
+      --scanners vuln
+      --severity HIGH,CRITICAL
+      --ignore-unfixed
+      --exit-code 1
+      --no-progress
+      .
 
 deploy:
+  extends: .node
   stage: deploy
-  image: node:22-alpine
-  script:
-    - npm ci
-    - npm run build
-    - npx wrangler pages deploy dist --project-name=pf-grapple-helper
+  needs:
+    - job: build
+      artifacts: true
+    - job: test
+      artifacts: false
+    - job: vulnerability-gate
+      artifacts: false
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  resource_group: production
   environment:
     name: production
     url: https://pf-grapple-helper.pages.dev
-  only:
-    - main
+  script:
+    - |
+      if [ -z "${CLOUDFLARE_API_TOKEN:-}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
+        echo "CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are both required to deploy." >&2
+        exit 1
+      fi
+    - >-
+      npx wrangler pages deploy dist
+      --project-name="$PAGES_PROJECT"
+      --branch="$CI_DEFAULT_BRANCH"
+      --commit-hash="$CI_COMMIT_SHA"
+      --commit-message="$CI_COMMIT_TITLE"

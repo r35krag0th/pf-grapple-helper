@@ -6,8 +6,9 @@ import tailwindcss from '@tailwindcss/vite';
 
 import react from '@astrojs/react';
 
-// Get commit SHA: prefer Cloudflare's env var, fall back to git
+// Get commit SHA: prefer the CI's env var (Cloudflare or GitLab), fall back to git
 const commitSha = process.env.CF_PAGES_COMMIT_SHA
+  || process.env.CI_COMMIT_SHA
   || execFileSync('git', ['rev-parse', 'HEAD']).toString().trim();
 
 // https://astro.build/config

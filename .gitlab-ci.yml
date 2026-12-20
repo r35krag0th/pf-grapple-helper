@@ -38,7 +38,9 @@ variables:
   DD_SITE: datadoghq.com
   DD_SERVICE: pf-grapple-helper
   DD_ENV: ci
-  PAGES_PROJECT: pf-grapple-helper
+  # The Pages project is named grapple-helper (as in wrangler.toml); its
+  # hostname is pf-grapple-helper.pages.dev.
+  PAGES_PROJECT: grapple-helper
   # Datadog RUM browser values, read by astro.config.mjs at build time. They
   # are public client values and match wrangler.toml.
   DD_APP_ID: a9f0dd73-34a2-4a60-8840-08f7a85cf9e6

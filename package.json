@@ -10,12 +10,12 @@
     "deploy": "npm run build && wrangler pages deploy"
   },
   "dependencies": {
-    "@astrojs/react": "^4.4.2",
+    "@astrojs/react": "^7.1.10",
     "@datadog/browser-rum": "^6.33.0",
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "astro": "^5.18.2",
+    "astro": "^7.5.2",
     "daisyui": "^5.8.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

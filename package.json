@@ -12,19 +12,19 @@
     "deploy": "npm run build && wrangler pages deploy"
   },
   "dependencies": {
-    "@astrojs/react": "^4.4.2",
-    "@datadog/browser-rum": "^6.27.1",
-    "@tailwindcss/vite": "^4.1.18",
-    "@types/react": "^19.2.7",
-    "@types/react-dom": "^19.2.3",
-    "astro": "^5.17.2",
-    "daisyui": "^5.5.18",
-    "react": "^19.2.3",
-    "react-dom": "^19.2.3",
-    "tailwindcss": "^4.1.18"
+    "@astrojs/react": "^7.1.10",
+    "@datadog/browser-rum": "^6.33.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "astro": "^7.5.2",
+    "daisyui": "^5.8.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
     "vitest": "^5.1.2",
-    "wrangler": "^4.56.0"
+    "wrangler": "^4.176.0"
   }
 }
